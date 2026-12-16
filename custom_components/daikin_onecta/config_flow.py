@@ -26,7 +26,12 @@ from daikin_onecta import (
     get_account_id,
 )
 
-from .const import CONF_HOMEKIT_FAN_MODE_ALIASES, CONFIG_ENTRY_MINOR_VERSION, DOMAIN
+from .const import (
+    CONF_HOMEKIT_FAN_MODE_ALIASES,
+    CONF_POOL_MEMBER,
+    CONFIG_ENTRY_MINOR_VERSION,
+    DOMAIN,
+)
 
 OAUTH_SCOPES = [
     "openid",
@@ -50,6 +55,7 @@ OPTIONS_SCHEMA = probatio.Schema(
         probatio.Required(CONF_HOMEKIT_FAN_MODE_ALIASES, default=False): (
             BooleanSelector()
         ),
+        probatio.Required(CONF_POOL_MEMBER, default=False): BooleanSelector(),
     }
 )
 

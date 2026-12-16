@@ -239,7 +239,8 @@ async def test_options_flow_preserves_configurable_polling(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == options
+    # POOL: the fork adds the pool_member option with its default.
+    assert result["data"] == {**options, "pool_member": False}
 
 
 async def test_manifest_discovers_homehub(hass: HomeAssistant) -> None:

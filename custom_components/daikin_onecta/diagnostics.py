@@ -117,6 +117,11 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics with account Sites context."""
     coordinator = entry.runtime_data
+    if coordinator is None:
+        # POOL: a pool member has no coordinator; the primary shows its state.
+        return async_redact_data(
+            {"pool_member": True, "config_entry": entry.as_dict()}, TO_REDACT
+        )
     site_lookup = await coordinator.async_get_site_lookup(use_cache=True)
     if (err := site_lookup.error) is not None:
         site_diagnostics: dict[str, Any] = {
@@ -147,6 +152,7 @@ async def async_get_config_entry_diagnostics(
                 "last_update_success": coordinator.last_update_success,
                 "rate_limits": coordinator.rate_limits,
             },
+            "pool": coordinator.pool.status,
             "entities": _entity_diagnostics(hass, entry),
             "sites": site_diagnostics,
             "devices": [

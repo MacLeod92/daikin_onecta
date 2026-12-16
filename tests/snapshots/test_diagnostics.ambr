@@ -978,6 +978,23 @@
         'unique_id': '**REDACTED**',
       }),
     }),
+    'pool': list([
+      dict({
+        'blocked_until': None,
+        'counts_updated_at': None,
+        'day_count_stale': True,
+        'primary': True,
+        'rate_limits': dict({
+          'day': None,
+          'minute': None,
+          'ratelimit_reset': None,
+          'remaining_day': None,
+          'remaining_minutes': None,
+          'retry_after': None,
+        }),
+        'title': '**REDACTED**',
+      }),
+    ]),
     'sites': dict({
       'data': list([
         dict({

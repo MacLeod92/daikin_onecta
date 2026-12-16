@@ -24,6 +24,10 @@ CONFIG_ENTRY_MINOR_VERSION = 6
 CONF_HOMEKIT_FAN_MODE_ALIASES = "homekit_fan_mode_aliases"
 PENDING_V5_CLEANUP_GATEWAY_IDS = "pending_v5_cleanup_gateway_ids"
 
+# POOL: a config entry with this option set only lends its account's API rate
+# limit to the other (primary) entry. It creates no devices or entities.
+CONF_POOL_MEMBER = "pool_member"
+
 OAUTH2_AUTHORIZE = "https://idp.onecta.daikineurope.com/v1/oidc/authorize"
 OAUTH2_TOKEN = "https://idp.onecta.daikineurope.com/v1/oidc/token"
 

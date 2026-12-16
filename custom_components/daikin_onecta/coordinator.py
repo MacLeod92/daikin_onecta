@@ -62,6 +62,7 @@ from .migration import (
     remove_obsolete_v5_devices,
     remove_obsolete_v5_entities,
 )
+from .pool import AccountPool, PoolAccount, pool_registry
 from .utils import management_point_unique_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -128,6 +129,10 @@ class OnectaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, DaikinOnectaDe
         self._client = OnectaClient(
             async_get_clientsession(hass), self.async_get_access_token
         )
+        # POOL: every API call goes through the account pool.
+        self._pool = AccountPool(
+            hass, PoolAccount(hass, config_entry, self._client), pool_registry(hass)
+        )
         self._last_patch_call: datetime | None = None
         self._polling_backoff_until: datetime | None = None
         self._cloud_lock = asyncio.Lock()
@@ -178,17 +183,17 @@ class OnectaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, DaikinOnectaDe
         return self._client
 
     @property
+    def pool(self) -> AccountPool:
+        """Return the account pool (POOL)."""
+        return self._pool
+
+    @property
     def rate_limits(self) -> dict[str, int | None]:
-        """Return rate-limit values keyed by their entity and diagnostics fields."""
-        rate_limit = self._client.rate_limit
-        return {
-            "minute": rate_limit.minute_limit,
-            "day": rate_limit.day_limit,
-            "remaining_minutes": rate_limit.minute_remaining,
-            "remaining_day": rate_limit.day_remaining,
-            "retry_after": rate_limit.retry_after,
-            "ratelimit_reset": rate_limit.reset,
-        }
+        """Return rate-limit values keyed by their entity and diagnostics fields.
+
+        POOL: summed over all pooled accounts.
+        """
+        return self._pool.rate_limits
 
     @property
     def rate_limit_retry_at(self) -> datetime | None:
@@ -324,7 +329,9 @@ class OnectaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, DaikinOnectaDe
             if self._manual_refresh_satisfied():
                 return None
             try:
-                devices = await self._client.get_gateway_devices()
+                devices = await self._pool.call(
+                    lambda client: client.get_gateway_devices()
+                )
             except OnectaRateLimitError as err:
                 self._set_polling_backoff(err.retry_after)
                 raise
@@ -351,7 +358,7 @@ class OnectaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, DaikinOnectaDe
                     path="/v1/sites",
                 )
             try:
-                sites = await self._client.get_sites()
+                sites = await self._pool.call(lambda client: client.get_sites())
             except OnectaRateLimitError as err:
                 self._set_polling_backoff(err.retry_after)
                 raise
@@ -394,7 +401,7 @@ class OnectaDataUpdateCoordinator(DataUpdateCoordinator[dict[str, DaikinOnectaDe
         """Run a cloud command and retain failure context in debug logging."""
         async with self._cloud_lock:
             try:
-                await command(self._client)
+                await self._pool.call(command)
             except OnectaAuthenticationError as err:
                 if err.status == 401:
                     _LOGGER.debug(

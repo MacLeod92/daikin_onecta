@@ -24,6 +24,12 @@ from .const import DOMAIN, PENDING_V5_CLEANUP_GATEWAY_IDS
 from .coordinator import DaikinOnectaConfigEntry, OnectaDataUpdateCoordinator
 from .device import DaikinOnectaDevice
 from .migration import migrate_account_entity_unique_ids
+from .pool import (
+    async_load_blocks,
+    async_setup_pool_member,
+    is_pool_member,
+    unload_pool_member,
+)
 from .services import async_setup_services
 from .statistics import EnergyStatisticsImporter
 from .utils import (
@@ -72,6 +78,13 @@ async def async_setup_entry(
             translation_key="oauth2_implementation_unavailable",
         ) from err
 
+    # POOL: load saved account blocks before any account is created.
+    await async_load_blocks(hass)
+    if is_pool_member(config_entry):
+        await async_setup_pool_member(hass, config_entry, implementation)
+        config_entry.async_on_unload(config_entry.add_update_listener(update_listener))
+        return
+
     coordinator = OnectaDataUpdateCoordinator(hass, config_entry, implementation)
     config_entry.runtime_data = coordinator
 
@@ -93,6 +106,12 @@ async def update_listener(
     hass: HomeAssistant, config_entry: DaikinOnectaConfigEntry
 ) -> None:
     """Apply changed polling options without reloading the entry."""
+    # POOL: a pool member has no coordinator. Reload when the role changes.
+    if (config_entry.runtime_data is None) != is_pool_member(config_entry):
+        hass.config_entries.async_schedule_reload(config_entry.entry_id)
+        return
+    if config_entry.runtime_data is None:
+        return
     config_entry.runtime_data.update_settings(config_entry)
 
 
@@ -126,6 +145,10 @@ async def async_unload_entry(
     hass: HomeAssistant, config_entry: DaikinOnectaConfigEntry
 ) -> None:
     """Unload a config entry."""
+    if config_entry.runtime_data is None:
+        # POOL: a pool member has no platforms.
+        unload_pool_member(hass, config_entry)
+        return
     await hass.config_entries.async_unload_platforms_or_raise(config_entry, PLATFORMS)
 
 
@@ -150,6 +173,9 @@ async def async_remove_config_entry_device(
     """Allow removal of empty child devices or devices absent from the account."""
     if config_entry.state is not ConfigEntryState.LOADED:
         return False
+    if config_entry.runtime_data is None:
+        # POOL: a pool member owns no devices; let leftovers go.
+        return True
     identifiers = _daikin_device_identifiers(device_entry)
     account_id = account_identifier(config_entry)
     if not identifiers or account_device_identifier(account_id) in identifiers:
