@@ -141,10 +141,14 @@ class PoolAccount:
         return self._counts_updated_at
 
     def day_count_stale(self, now: datetime | None = None) -> bool:
-        """Return whether the day count is from before the last day reset."""
+        """Return whether the day count is from before the last day reset.
+
+        A count from the first minutes after midnight UTC is also stale,
+        because Daikin can reset the counter a little after midnight.
+        """
         if self._counts_updated_at is None:
             return True
-        return self._counts_updated_at < last_day_reset(now)
+        return self._counts_updated_at < last_day_reset(now) + DAY_RESET_MARGIN
 
     def minute_count_stale(self, now: datetime | None = None) -> bool:
         """Return whether the minute window of the last count has passed."""

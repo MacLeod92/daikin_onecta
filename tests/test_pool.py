@@ -140,6 +140,30 @@ async def test_stale_day_count_is_unknown_after_reset(
     assert served == {"primary", "member"}
 
 
+async def test_count_just_after_midnight_is_stale(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A count taken before Daikin resets, just after midnight, is stale."""
+    freezer.move_to(NOON - timedelta(days=1))
+    pool, primary, member = _pool(hass, 120, 190)
+    await _call(pool)
+    await _call(pool)
+
+    # 00:00:30: Daikin has not reset yet, the primary still shows yesterday.
+    freezer.move_to(NOON.replace(hour=0, minute=0, second=30))
+    assert await _call(pool) == "primary"
+    assert primary.day_count_stale()
+    assert pool.rate_limits["remaining_day"] == 400
+
+    # After the margin the old count is still stale, so it is measured again.
+    freezer.move_to(NOON.replace(hour=0, minute=10))
+    primary.client.day = 201
+    member.client.day = 201
+    assert primary.day_count_stale()
+    assert await _call(pool) == "primary"
+    assert not primary.day_count_stale()
+
+
 async def test_rate_limits_count_stale_day_as_full(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
